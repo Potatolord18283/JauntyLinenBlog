@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Rocket, Gamepad2, BookOpen, User, Smile, Upload, Image as ImageIcon,
   ChevronLeft, Loader2, Heart, Play, Star, Sword, Check, Palette,
+  MessageCircle, Send, Trash2,
 } from 'lucide-react';
 
 // ─── Storage ────────────────────────────────────────────────────────────────
