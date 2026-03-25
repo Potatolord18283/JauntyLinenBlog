@@ -12,14 +12,15 @@ import {
   Loader2,
   Heart,
   Play,
-  Star
+  Star,
+  Sword
 } from 'lucide-react';
 
 /**
  * GALAXY GAMES - FULL RESTORED VERSION
  * Includes: 
  * - Account Profile Management (Avatar/Name)
- * - Indie Cross Game (via embedded logic)
+ * - Games Vault (Indie Cross & Brotato)
  * - Manga Vault (Prequel, Vol 1, Vol 2)
  */
 
@@ -165,52 +166,104 @@ const HomePage = ({ userData, setUserData }) => {
 };
 
 const GamesPage = () => {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const getGameContent = () => {
-    const htmlContent = `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Indie Cross</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <base href="https://cdn.jsdelivr.net/gh/waycrosspublicmedia/fnfmods/indie/">
-  <script type="text/javascript" src="./indie.js"></script>
-  <style>
-    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background-color: #000; }
-    #openfl-content { width: 100%; height: 100%; }
-  </style>
-</head>
-<body>
-  <div id="openfl-content"></div>
-  <script type="text/javascript">
-    window.addEventListener("touchmove", function (event) { event.preventDefault(); }, { capture: false, passive: false });
-    lime.embed("indie", "openfl-content", 0, 0, { parameters: {} });
-  </script>
-</body>
-</html>`;
-    return `data:text/html;base64,${btoa(htmlContent)}`;
-  };
+  const [activeGame, setActiveGame] = useState(null);
+
+  const games = [
+    {
+      id: 'indie-cross',
+      title: 'Indie Cross',
+      description: 'Cuphead, Sans, and Bendy join FNF.',
+      icon: <Gamepad2 size={40} className="text-red-500" />,
+      color: 'border-red-500/30 bg-red-600/10',
+      btnColor: 'bg-red-600 hover:bg-red-500',
+      content: `
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <title>Indie Cross</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+          <base href="https://cdn.jsdelivr.net/gh/waycrosspublicmedia/fnfmods/indie/">
+          <script type="text/javascript" src="./indie.js"></script>
+          <style>
+            html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background-color: #000; }
+            #openfl-content { width: 100%; height: 100%; }
+          </style>
+        </head>
+        <body>
+          <div id="openfl-content"></div>
+          <script type="text/javascript">
+            window.addEventListener("touchmove", function (event) { event.preventDefault(); }, { capture: false, passive: false });
+            lime.embed("indie", "openfl-content", 0, 0, { parameters: {} });
+          </script>
+        </body>
+        </html>`
+    },
+    {
+      id: 'brotato',
+      title: 'Brotato',
+      description: 'Survival roguelite shooter. Be the potato!',
+      icon: <Sword size={40} className="text-amber-500" />,
+      color: 'border-amber-500/30 bg-amber-600/10',
+      btnColor: 'bg-amber-600 hover:bg-amber-500',
+      content: `
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <title>Brotato</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+          <base href="https://cdn.jsdelivr.net/gh/Stinkalistic/UGS@main/MISC/brotato/">
+          <style>
+            html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background-color: #000; }
+            canvas { width: 100%; height: 100%; display: block; }
+          </style>
+        </head>
+        <body>
+          <canvas id="canvas"></canvas>
+          <script type="text/javascript" src="./brotato.js"></script>
+          <script type="text/javascript">
+            const engine = new Engine({"args":[],"canvasResizePolicy":2,"executable":"brotato","experimentalVK":false,"fileSizes":{"brotato.pck":8910816,"brotato.wasm":20387437},"gdnativeLibs":[]});
+            engine.startGame();
+          </script>
+        </body>
+        </html>`
+    }
+  ];
+
+  const getGameUrl = (content) => `data:text/html;base64,${btoa(content)}`;
+
+  if (activeGame) {
+    const game = games.find(g => g.id === activeGame);
+    return (
+      <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit" className="flex flex-col items-center">
+        <div className="w-full max-w-5xl bg-slate-900 rounded-3xl border-4 border-purple-500/30 overflow-hidden shadow-2xl relative aspect-video">
+           <iframe src={getGameUrl(game.content)} className="w-full h-full border-none" title={game.title} allow="autoplay; keyboard-interactive" />
+        </div>
+        <button onClick={() => setActiveGame(null)} className="mt-6 flex items-center gap-2 text-slate-500 hover:text-white uppercase tracking-widest text-xs font-bold transition-colors">
+          <ChevronLeft size={16}/> Back to Games Vault
+        </button>
+      </motion.div>
+    );
+  }
 
   return (
-    <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit" className="flex flex-col items-center">
-      <div className="w-full max-w-4xl bg-slate-900 rounded-3xl border-4 border-purple-500/30 overflow-hidden shadow-2xl relative aspect-video">
-        {!isPlaying ? (
-          <div className="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center p-8 text-center z-10">
-            <div className="w-20 h-20 bg-red-600/20 rounded-full flex items-center justify-center mb-6 border border-red-500">
-              <Gamepad2 size={40} className="text-red-500" />
-            </div>
-            <h2 className="text-4xl font-black text-white mb-2 italic tracking-tighter uppercase">Indie Cross</h2>
-            <p className="text-slate-400 mb-8 max-w-md text-sm">Featuring Cuphead, Sans, and Bendy. Use Arrow Keys to play.</p>
-            <button onClick={() => setIsPlaying(true)} className="bg-red-600 hover:bg-red-500 text-white px-12 py-4 rounded-full font-bold text-xl flex items-center gap-3 transition-transform hover:scale-105">
-              <Play fill="currentColor" /> INSERT COIN
-            </button>
+    <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit" className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+      {games.map(game => (
+        <div key={game.id} className={`p-8 rounded-3xl border-2 ${game.color} flex flex-col items-center text-center backdrop-blur-sm transition-transform hover:scale-[1.02]`}>
+          <div className="w-20 h-20 bg-black/20 rounded-full flex items-center justify-center mb-6 border border-white/10">
+            {game.icon}
           </div>
-        ) : (
-          <iframe src={getGameContent()} className="w-full h-full border-none" title="FNF Indie Cross" allow="autoplay; keyboard-interactive" />
-        )}
-      </div>
-      {isPlaying && <button onClick={() => setIsPlaying(false)} className="mt-4 text-slate-500 text-xs hover:text-white uppercase tracking-widest font-bold">Close Game</button>}
+          <h2 className="text-3xl font-black text-white mb-2 italic tracking-tighter uppercase">{game.title}</h2>
+          <p className="text-slate-400 mb-8 max-w-[250px] text-sm">{game.description}</p>
+          <button 
+            onClick={() => setActiveGame(game.id)} 
+            className={`${game.btnColor} text-white px-10 py-3 rounded-full font-bold text-lg flex items-center gap-3 transition-all shadow-lg`}
+          >
+            <Play fill="currentColor" size={20} /> START MISSION
+          </button>
+        </div>
+      ))}
     </motion.div>
   );
 };
