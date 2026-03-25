@@ -1,7 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { initializeApp } from 'firebase/app';
-import { getAuth, onAuthStateChanged, signInAnonymously, signInWithCustomToken } from 'firebase/auth';
-import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Rocket, 
@@ -26,12 +23,23 @@ import {
  * - Manga Vault (Prequel, Vol 1, Vol 2)
  */
 
-// --- Firebase Configuration ---
-const firebaseConfig = JSON.parse(__firebase_config);
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'galaxy-games-v1';
+// --- Local Storage Helpers ---
+const STORAGE_KEY = 'galaxy-games-profile';
+
+const loadUserData = () => {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored ? JSON.parse(stored) : { favorites: [] };
+  } catch {
+    return { favorites: [] };
+  }
+};
+
+const saveUserData = (data) => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {}
+};
 
 // --- Animation Variants ---
 const pageVariants = {
@@ -103,7 +111,7 @@ const Navbar = ({ currentPage, setPage, user }) => {
 
 // --- Pages ---
 
-const HomePage = ({ userData, authUser }) => {
+const HomePage = ({ userData, setUserData }) => {
   const [tempName, setTempName] = useState(userData?.name || '');
   const [previewUrl, setPreviewUrl] = useState(userData?.avatar || null);
   const [isSaving, setIsSaving] = useState(false);
@@ -116,11 +124,12 @@ const HomePage = ({ userData, authUser }) => {
   }, [userData]);
 
   const handleSave = async () => {
-    if (!authUser || !tempName.trim()) return;
+    if (!tempName.trim()) return;
     setIsSaving(true);
     try {
-      const userDoc = doc(db, 'artifacts', appId, 'users', authUser.uid, 'profile', 'data');
-      await setDoc(userDoc, { ...userData, name: tempName, avatar: previewUrl, updatedAt: Date.now() }, { merge: true });
+      const updated = { ...userData, name: tempName, avatar: previewUrl, updatedAt: Date.now() };
+      saveUserData(updated);
+      setUserData(updated);
     } finally { setIsSaving(false); }
   };
 
@@ -206,7 +215,7 @@ const GamesPage = () => {
   );
 };
 
-const MangaPage = ({ userData, authUser }) => {
+const MangaPage = ({ userData, setUserData }) => {
   const [selectedManga, setSelectedManga] = useState(null);
   const favorites = userData?.favorites || [];
   const mangaData = [
@@ -215,13 +224,12 @@ const MangaPage = ({ userData, authUser }) => {
     { id: 'jjk-2', title: 'JJK Volume 2', url: 'https://www.scribd.com/embeds/690657182/content?start_page=1&view_mode=scroll&access_key=key-AGTQaB6GC7jnEkzLaFv9', color: 'from-green-900 to-slate-950' }
   ];
 
-  const toggleFavorite = async (e, id) => {
+  const toggleFavorite = (e, id) => {
     e.stopPropagation();
     const newFavs = favorites.includes(id) ? favorites.filter(f => f !== id) : [...favorites, id];
-    const userDoc = doc(db, 'artifacts', appId, 'users', authUser.uid, 'profile', 'data');
-    const docSnap = await getDoc(userDoc);
-    if (!docSnap.exists()) await setDoc(userDoc, { favorites: newFavs });
-    else await updateDoc(userDoc, { favorites: newFavs });
+    const updated = { ...userData, favorites: newFavs };
+    saveUserData(updated);
+    setUserData(updated);
   };
 
   if (selectedManga) return (
@@ -250,34 +258,20 @@ const MangaPage = ({ userData, authUser }) => {
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home');
-  const [user, setUser] = useState(null);
   const [userData, setUserData] = useState(null);
 
   useEffect(() => {
-    const initAuth = async () => {
-      try {
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) await signInWithCustomToken(auth, __initial_auth_token);
-        else await signInAnonymously(auth);
-      } catch (err) { console.error(err); }
-    };
-    initAuth();
-    return onAuthStateChanged(auth, setUser);
+    setUserData(loadUserData());
   }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    const userDoc = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'data');
-    return onSnapshot(userDoc, snap => setUserData(snap.exists() ? snap.data() : { favorites: [] }));
-  }, [user]);
 
   return (
     <div className="min-h-screen text-slate-200 bg-slate-950 font-sans">
       <Navbar currentPage={currentPage} setPage={setCurrentPage} user={userData} />
       <main className="pt-24 pb-12 px-4 max-w-6xl mx-auto">
         <AnimatePresence mode="wait">
-          {currentPage === 'home' && <HomePage key="home" userData={userData} authUser={user} />}
+          {currentPage === 'home' && <HomePage key="home" userData={userData} setUserData={setUserData} />}
           {currentPage === 'games' && <GamesPage key="games" />}
-          {currentPage === 'manga' && <MangaPage key="manga" userData={userData} authUser={user} />}
+          {currentPage === 'manga' && <MangaPage key="manga" userData={userData} setUserData={setUserData} />}
           {currentPage === 'memes' && (
             <motion.div key="memes" variants={pageVariants} initial="initial" animate="animate" className="text-center py-20 bg-slate-900/40 rounded-3xl border border-dashed border-slate-800">
               <Smile className="mx-auto text-slate-700 mb-4 w-16 h-16" />
