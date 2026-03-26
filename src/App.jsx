@@ -8,9 +8,12 @@ import {
 } from 'lucide-react';
 
 // ─── Storage ────────────────────────────────────────────────────────────────
-const STORAGE_KEY    = 'galaxy-games-profile';
-const CHAT_KEY       = 'galaxy-games-chat';
-const FRIENDS_KEY    = 'galaxy-games-friends';
+const STORAGE_KEY       = 'galaxy-games-profile';
+const CHAT_KEY          = 'galaxy-games-chat';
+const FRIENDS_KEY       = 'galaxy-games-friends';
+const ANNOUNCEMENTS_KEY = 'galaxy-games-announcements';
+const OWNER_KEY         = 'galaxy-games-owner';
+const OWNER_CODE        = 'HzL9P';
 
 const loadUserData = () => {
   try { const s = localStorage.getItem(STORAGE_KEY); return s ? JSON.parse(s) : { favorites: [], bg: 'void' }; }
@@ -24,19 +27,23 @@ const loadChat = () => {
 };
 const saveChat = (m) => { try { localStorage.setItem(CHAT_KEY, JSON.stringify(m)); } catch {} };
 
+const loadAnnouncements = () => {
+  try { const s = localStorage.getItem(ANNOUNCEMENTS_KEY); return s ? JSON.parse(s) : []; }
+  catch { return []; }
+};
+const saveAnnouncements = (m) => { try { localStorage.setItem(ANNOUNCEMENTS_KEY, JSON.stringify(m)); } catch {} };
+
 const loadFriends = () => {
   try { const s = localStorage.getItem(FRIENDS_KEY); return s ? JSON.parse(s) : []; }
   catch { return []; }
 };
 const saveFriends = (f) => { try { localStorage.setItem(FRIENDS_KEY, JSON.stringify(f)); } catch {} };
 
-// Pre-seeded announcements (read-only)
-const ANNOUNCEMENTS = [
-  { id: 1, author: 'godzilagamerz58', text: '🚀 Welcome to Galaxy Games! This is your hub for games, manga, and chat. Explore everything and have fun!', time: '09:00 AM', date: 'Today' },
-  { id: 2, author: 'godzilagamerz58', text: '🎮 Games Vault is now live! Head over to play Indie Cross (FNF) and Brotato. More games coming soon.', time: '09:05 AM', date: 'Today' },
-  { id: 3, author: 'godzilagamerz58', text: '📖 Manga Vault now has JJK Volumes 0–2. Tap the heart icon to save your favorites. Stay tuned for more volumes!', time: '09:10 AM', date: 'Today' },
-  { id: 4, author: 'godzilagamerz58', text: '💬 The Chat is open! Use #general to talk with the community. Friend system is live — add your crew!', time: '09:15 AM', date: 'Today' },
-];
+const loadOwner = () => {
+  try { return localStorage.getItem(OWNER_KEY) === 'true'; }
+  catch { return false; }
+};
+const saveOwner = (v) => { try { localStorage.setItem(OWNER_KEY, String(v)); } catch {} };
 
 // Deterministic color from name for consistent user avatars
 const USER_COLORS = ['#7c3aed','#db2777','#2563eb','#059669','#d97706','#dc2626','#0891b2','#7c3aed'];
@@ -568,9 +575,9 @@ const ChatMessage = ({ msg, isOwn, onDelete, readonly }) => (
     <div className="flex-1 min-w-0">
       <div className="flex items-baseline gap-2 mb-0.5">
         <span className="text-sm font-bold" style={{ color: nameColor(msg.author) }}>{msg.author}</span>
-        {msg.isAdmin && (
+        {msg.isOwner && (
           <span className="text-[8px] font-extrabold uppercase tracking-widest px-1.5 py-0.5 rounded-sm"
-            style={{ background: 'rgba(124,58,237,0.25)', color: '#c4b5fd' }}>Admin</span>
+            style={{ background: 'rgba(124,58,237,0.25)', color: '#c4b5fd' }}>Owner</span>
         )}
         <span className="text-[11px] text-slate-600">{msg.time}</span>
       </div>
@@ -586,36 +593,52 @@ const ChatMessage = ({ msg, isOwn, onDelete, readonly }) => (
 );
 
 // ─── Chat Page ───────────────────────────────────────────────────────────────
-const ChatPage = ({ user }) => {
-  const [channel, setChannel]     = useState('general');
-  const [messages, setMessages]   = useState(loadChat());
-  const [input, setInput]         = useState('');
-  const [friends, setFriends]     = useState(loadFriends());
+const ChatPage = ({ user, isOwner }) => {
+  const [channel, setChannel]         = useState('general');
+  const [messages, setMessages]       = useState(loadChat());
+  const [announcements, setAnnouncements] = useState(loadAnnouncements());
+  const [input, setInput]             = useState('');
+  const [friends, setFriends]         = useState(loadFriends());
   const [friendInput, setFriendInput] = useState('');
-  const [friendTab, setFriendTab] = useState('list'); // 'list' | 'add'
+  const [friendTab, setFriendTab]     = useState('list');
   const [showFriends, setShowFriends] = useState(true);
   const endRef = useRef(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, channel]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, announcements, channel]);
 
   const handleSend = () => {
-    if (!input.trim() || channel === 'announcements') return;
+    if (!input.trim()) return;
+    const myName = user?.name || 'Anonymous';
     const newMsg = {
       id: Date.now(),
-      author: user?.name || 'Anonymous',
+      author: myName,
       text: input.trim(),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      isOwner,
     };
-    const updated = [...messages, newMsg];
-    setMessages(updated);
-    saveChat(updated);
+    if (channel === 'announcements') {
+      if (!isOwner) return;
+      const updated = [...announcements, newMsg];
+      setAnnouncements(updated);
+      saveAnnouncements(updated);
+    } else {
+      const updated = [...messages, newMsg];
+      setMessages(updated);
+      saveChat(updated);
+    }
     setInput('');
   };
 
   const deleteMsg = (id) => {
-    const updated = messages.filter(m => m.id !== id);
-    setMessages(updated);
-    saveChat(updated);
+    if (channel === 'announcements') {
+      const updated = announcements.filter(m => m.id !== id);
+      setAnnouncements(updated);
+      saveAnnouncements(updated);
+    } else {
+      const updated = messages.filter(m => m.id !== id);
+      setMessages(updated);
+      saveChat(updated);
+    }
   };
 
   const addFriend = () => {
@@ -634,12 +657,12 @@ const ChatPage = ({ user }) => {
   };
 
   const channels = [
-    { id: 'announcements', label: 'announcements', icon: Megaphone, readonly: true },
+    { id: 'announcements', label: 'announcements', icon: Megaphone, readonly: !isOwner },
     { id: 'general',       label: 'general',       icon: Hash,      readonly: false },
   ];
 
   const currentChannel = channels.find(c => c.id === channel);
-  const displayMessages = channel === 'announcements' ? ANNOUNCEMENTS : messages;
+  const displayMessages = channel === 'announcements' ? announcements : messages;
   const myName = user?.name || 'Anonymous';
 
   return (
@@ -736,7 +759,7 @@ const ChatPage = ({ user }) => {
 
         {/* Input */}
         <div className="p-4 flex-shrink-0">
-          {channel === 'announcements' ? (
+          {currentChannel.readonly ? (
             <div className="flex items-center gap-3 px-4 py-3 rounded-xl"
               style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
               <Lock size={14} className="text-slate-600" />
@@ -745,9 +768,12 @@ const ChatPage = ({ user }) => {
           ) : (
             <div className="flex items-center gap-3 px-4 py-3 rounded-xl"
               style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              {isOwner && channel === 'announcements' && (
+                <Megaphone size={14} className="text-purple-400 flex-shrink-0" />
+              )}
               <input
                 type="text" value={input}
-                placeholder={`Message #${currentChannel.label}...`}
+                placeholder={isOwner && channel === 'announcements' ? 'Post an announcement...' : `Message #${currentChannel.label}...`}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
                 className="flex-1 bg-transparent text-sm text-white placeholder-slate-600 outline-none"
@@ -875,9 +901,25 @@ const MemesPage = () => (
 );
 
 // ─── Landing Page ────────────────────────────────────────────────────────────
-const LandingPage = ({ onEnter }) => {
+const LandingPage = ({ onEnter, onOwnerVerify, alreadyOwner }) => {
+  const [codeInput, setCodeInput]     = useState('');
+  const [codeState, setCodeState]     = useState(alreadyOwner ? 'verified' : 'idle'); // idle | verified | wrong
+  const [showCode, setShowCode]       = useState(false);
+
   const floatVariants = {
     animate: { y: [0, -14, 0], transition: { duration: 4, repeat: Infinity, ease: 'easeInOut' } },
+  };
+
+  const tryCode = () => {
+    if (codeInput.trim() === OWNER_CODE) {
+      setCodeState('verified');
+      saveOwner(true);
+      onOwnerVerify(true);
+    } else {
+      setCodeState('wrong');
+      setTimeout(() => setCodeState('idle'), 2000);
+    }
+    setCodeInput('');
   };
 
   return (
@@ -925,6 +967,7 @@ const LandingPage = ({ onEnter }) => {
       {/* CTA button */}
       <motion.div
         initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.75, duration: 0.6, ease: [0.22,1,0.36,1] } }}
+        className="flex flex-col items-center gap-6"
       >
         <motion.button
           whileHover={{ scale: 1.05, boxShadow: '0 0 40px rgba(124,58,237,0.6), 0 0 80px rgba(219,39,119,0.25)' }}
@@ -935,6 +978,53 @@ const LandingPage = ({ onEnter }) => {
         >
           <Rocket size={20} /> Enter the Galaxy
         </motion.button>
+
+        {/* Owner code section */}
+        <div className="flex flex-col items-center gap-2">
+          {codeState === 'verified' ? (
+            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
+              className="flex items-center gap-2 px-4 py-2 rounded-full"
+              style={{ background: 'rgba(124,58,237,0.2)', border: '1px solid rgba(124,58,237,0.4)' }}>
+              <Check size={13} className="text-purple-400" />
+              <span className="text-xs font-bold text-purple-300">Owner verified — welcome back, godzilagamerz58</span>
+            </motion.div>
+          ) : (
+            <>
+              <button onClick={() => setShowCode(p => !p)}
+                className="text-[11px] font-bold uppercase tracking-widest text-slate-700 hover:text-slate-500 transition-colors flex items-center gap-1.5">
+                <Lock size={10} /> Owner Access
+              </button>
+              <AnimatePresence>
+                {showCode && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="flex items-center gap-2 mt-1">
+                      <input
+                        type="password"
+                        value={codeInput}
+                        placeholder="Enter code..."
+                        onChange={e => setCodeInput(e.target.value)}
+                        onKeyDown={e => e.key === 'Enter' && tryCode()}
+                        className="rounded-lg px-3 py-2 text-xs text-white placeholder-slate-600 outline-none w-36 text-center tracking-widest"
+                        style={{
+                          background: 'rgba(255,255,255,0.06)',
+                          border: codeState === 'wrong' ? '1px solid rgba(239,68,68,0.6)' : '1px solid rgba(255,255,255,0.1)',
+                        }}
+                      />
+                      <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={tryCode}
+                        className="px-3 py-2 rounded-lg text-xs font-bold text-white"
+                        style={{ background: 'rgba(124,58,237,0.4)', border: '1px solid rgba(124,58,237,0.5)' }}>
+                        {codeState === 'wrong' ? '✗ Wrong' : 'Verify'}
+                      </motion.button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </>
+          )}
+        </div>
       </motion.div>
 
       {/* Floating stars decoration */}
@@ -955,8 +1045,9 @@ const LandingPage = ({ onEnter }) => {
 
 // ─── App Root ────────────────────────────────────────────────────────────────
 export default function App() {
-  const [page, setPage] = useState('landing');
+  const [page, setPage]         = useState('landing');
   const [userData, setUserData] = useState(null);
+  const [isOwner, setIsOwner]   = useState(loadOwner);
 
   useEffect(() => { setUserData(loadUserData()); }, []);
 
@@ -969,7 +1060,12 @@ export default function App() {
       {!isLanding && <Navbar currentPage={page} setPage={setPage} user={userData} />}
       <AnimatePresence mode="wait">
         {isLanding ? (
-          <LandingPage key="landing" onEnter={() => setPage('home')} />
+          <LandingPage
+            key="landing"
+            onEnter={() => setPage('home')}
+            onOwnerVerify={setIsOwner}
+            alreadyOwner={isOwner}
+          />
         ) : (
           <motion.main
             key="main"
@@ -981,7 +1077,7 @@ export default function App() {
               {page === 'home'  && <HomePage  key="home"  userData={userData} setUserData={setUserData} />}
               {page === 'games' && <GamesPage key="games" />}
               {page === 'manga' && <MangaPage key="manga" userData={userData} setUserData={setUserData} />}
-              {page === 'chat'  && <ChatPage  key="chat"  user={userData} />}
+              {page === 'chat'  && <ChatPage  key="chat"  user={userData} isOwner={isOwner} />}
               {page === 'memes' && <MemesPage key="memes" />}
             </AnimatePresence>
           </motion.main>
