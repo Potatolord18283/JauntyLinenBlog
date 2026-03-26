@@ -3,12 +3,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Rocket, Gamepad2, BookOpen, User, Smile, Upload, Image as ImageIcon,
   ChevronLeft, Loader2, Heart, Play, Star, Sword, Check, Palette,
-  MessageCircle, Send, Trash2,
+  MessageCircle, Send, Trash2, Hash, Volume2, Users, UserPlus, Bell,
+  X, Plus, ChevronDown, Megaphone, Lock,
 } from 'lucide-react';
 
 // ─── Storage ────────────────────────────────────────────────────────────────
-const STORAGE_KEY = 'galaxy-games-profile';
-const CHAT_KEY = 'galaxy-games-chat';
+const STORAGE_KEY    = 'galaxy-games-profile';
+const CHAT_KEY       = 'galaxy-games-chat';
+const FRIENDS_KEY    = 'galaxy-games-friends';
 
 const loadUserData = () => {
   try { const s = localStorage.getItem(STORAGE_KEY); return s ? JSON.parse(s) : { favorites: [], bg: 'void' }; }
@@ -21,6 +23,24 @@ const loadChat = () => {
   catch { return []; }
 };
 const saveChat = (m) => { try { localStorage.setItem(CHAT_KEY, JSON.stringify(m)); } catch {} };
+
+const loadFriends = () => {
+  try { const s = localStorage.getItem(FRIENDS_KEY); return s ? JSON.parse(s) : []; }
+  catch { return []; }
+};
+const saveFriends = (f) => { try { localStorage.setItem(FRIENDS_KEY, JSON.stringify(f)); } catch {} };
+
+// Pre-seeded announcements (read-only)
+const ANNOUNCEMENTS = [
+  { id: 1, author: 'godzilagamerz58', text: '🚀 Welcome to Galaxy Games! This is your hub for games, manga, and chat. Explore everything and have fun!', time: '09:00 AM', date: 'Today' },
+  { id: 2, author: 'godzilagamerz58', text: '🎮 Games Vault is now live! Head over to play Indie Cross (FNF) and Brotato. More games coming soon.', time: '09:05 AM', date: 'Today' },
+  { id: 3, author: 'godzilagamerz58', text: '📖 Manga Vault now has JJK Volumes 0–2. Tap the heart icon to save your favorites. Stay tuned for more volumes!', time: '09:10 AM', date: 'Today' },
+  { id: 4, author: 'godzilagamerz58', text: '💬 The Chat is open! Use #general to talk with the community. Friend system is live — add your crew!', time: '09:15 AM', date: 'Today' },
+];
+
+// Deterministic color from name for consistent user avatars
+const USER_COLORS = ['#7c3aed','#db2777','#2563eb','#059669','#d97706','#dc2626','#0891b2','#7c3aed'];
+const nameColor = (name = '') => USER_COLORS[name.split('').reduce((a, c) => a + c.charCodeAt(0), 0) % USER_COLORS.length];
 
 // ─── Page Transitions ────────────────────────────────────────────────────────
 const pv = {
@@ -524,26 +544,72 @@ const MangaPage = ({ userData, setUserData }) => {
   );
 };
 
+// ─── User Avatar Bubble ───────────────────────────────────────────────────────
+const AvatarBubble = ({ name = '?', size = 32, textSize = '11px' }) => {
+  const color = nameColor(name);
+  return (
+    <div
+      className="rounded-full flex items-center justify-center flex-shrink-0 font-bold text-white"
+      style={{ width: size, height: size, fontSize: textSize, background: color, boxShadow: `0 0 8px ${color}60` }}
+    >
+      {name[0].toUpperCase()}
+    </div>
+  );
+};
+
+// ─── Chat Message ─────────────────────────────────────────────────────────────
+const ChatMessage = ({ msg, isOwn, onDelete, readonly }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    className="flex items-start gap-3 group px-4 py-1 rounded-lg hover:bg-white/[0.03] transition-colors"
+  >
+    <AvatarBubble name={msg.author} size={32} />
+    <div className="flex-1 min-w-0">
+      <div className="flex items-baseline gap-2 mb-0.5">
+        <span className="text-sm font-bold" style={{ color: nameColor(msg.author) }}>{msg.author}</span>
+        {msg.isAdmin && (
+          <span className="text-[8px] font-extrabold uppercase tracking-widest px-1.5 py-0.5 rounded-sm"
+            style={{ background: 'rgba(124,58,237,0.25)', color: '#c4b5fd' }}>Admin</span>
+        )}
+        <span className="text-[11px] text-slate-600">{msg.time}</span>
+      </div>
+      <p className="text-sm text-slate-300 leading-relaxed break-words">{msg.text}</p>
+    </div>
+    {!readonly && isOwn && (
+      <button onClick={() => onDelete(msg.id)}
+        className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg hover:bg-red-500/20 flex-shrink-0">
+        <Trash2 size={13} className="text-red-400" />
+      </button>
+    )}
+  </motion.div>
+);
+
 // ─── Chat Page ───────────────────────────────────────────────────────────────
 const ChatPage = ({ user }) => {
-  const [messages, setMessages] = useState(loadChat());
-  const [input, setInput] = useState('');
-  const [isSending, setIsSending] = useState(false);
+  const [channel, setChannel]     = useState('general');
+  const [messages, setMessages]   = useState(loadChat());
+  const [input, setInput]         = useState('');
+  const [friends, setFriends]     = useState(loadFriends());
+  const [friendInput, setFriendInput] = useState('');
+  const [friendTab, setFriendTab] = useState('list'); // 'list' | 'add'
+  const [showFriends, setShowFriends] = useState(true);
   const endRef = useRef(null);
 
-  const scrollToBottom = () => endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  useEffect(() => scrollToBottom(), [messages]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, channel]);
 
-  const handleSend = async () => {
-    if (!input.trim()) return;
-    const newMsg = { id: Date.now(), author: user?.name || 'Anonymous', text: input, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
-    setIsSending(true);
-    await new Promise(r => setTimeout(r, 300));
+  const handleSend = () => {
+    if (!input.trim() || channel === 'announcements') return;
+    const newMsg = {
+      id: Date.now(),
+      author: user?.name || 'Anonymous',
+      text: input.trim(),
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
     const updated = [...messages, newMsg];
     setMessages(updated);
     saveChat(updated);
     setInput('');
-    setIsSending(false);
   };
 
   const deleteMsg = (id) => {
@@ -552,77 +618,238 @@ const ChatPage = ({ user }) => {
     saveChat(updated);
   };
 
-  const clearAll = () => {
-    setMessages([]);
-    saveChat([]);
+  const addFriend = () => {
+    const name = friendInput.trim();
+    if (!name || friends.find(f => f.name.toLowerCase() === name.toLowerCase())) return;
+    const updated = [...friends, { id: Date.now(), name }];
+    setFriends(updated);
+    saveFriends(updated);
+    setFriendInput('');
   };
 
+  const removeFriend = (id) => {
+    const updated = friends.filter(f => f.id !== id);
+    setFriends(updated);
+    saveFriends(updated);
+  };
+
+  const channels = [
+    { id: 'announcements', label: 'announcements', icon: Megaphone, readonly: true },
+    { id: 'general',       label: 'general',       icon: Hash,      readonly: false },
+  ];
+
+  const currentChannel = channels.find(c => c.id === channel);
+  const displayMessages = channel === 'announcements' ? ANNOUNCEMENTS : messages;
+  const myName = user?.name || 'Anonymous';
+
   return (
-    <motion.div variants={pv} initial="initial" animate="animate" exit="exit" className="max-w-2xl mx-auto pt-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-extrabold text-white tracking-tight">Galaxy Chat</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Local chat room (saved to your device)</p>
+    <motion.div variants={pv} initial="initial" animate="animate" exit="exit"
+      className="h-[calc(100vh-7rem)] flex rounded-2xl overflow-hidden border border-white/[0.07]"
+      style={{ background: 'rgba(6,8,20,0.7)', backdropFilter: 'blur(24px)' }}
+    >
+      {/* ── LEFT SIDEBAR ─────────────────────────────────── */}
+      <div className="w-56 flex-shrink-0 flex flex-col border-r border-white/[0.07]"
+        style={{ background: 'rgba(4,5,15,0.6)' }}>
+
+        {/* Server header */}
+        <div className="h-12 flex items-center px-4 border-b border-white/[0.07] gap-2"
+          style={{ background: 'rgba(4,5,15,0.8)' }}>
+          <div className="w-5 h-5 rounded flex items-center justify-center flex-shrink-0"
+            style={{ background: 'linear-gradient(135deg,#7c3aed,#db2777)' }}>
+            <Rocket size={11} className="text-white" />
+          </div>
+          <span className="text-xs font-extrabold text-white tracking-wide truncate">Galaxy Games</span>
+          <ChevronDown size={13} className="text-slate-500 ml-auto flex-shrink-0" />
+        </div>
+
+        {/* Channel list */}
+        <div className="flex-1 overflow-y-auto py-3 px-2">
+          <div className="flex items-center gap-1 px-2 mb-1">
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Text Channels</span>
+          </div>
+          {channels.map(ch => (
+            <button key={ch.id} onClick={() => setChannel(ch.id)}
+              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left transition-all mb-0.5 group ${
+                channel === ch.id ? 'bg-white/[0.1] text-white' : 'text-slate-500 hover:bg-white/[0.05] hover:text-slate-300'
+              }`}>
+              <ch.icon size={14} className="flex-shrink-0" />
+              <span className="text-sm font-medium truncate">{ch.label}</span>
+              {ch.readonly && <Lock size={10} className="ml-auto text-slate-600 group-hover:text-slate-500" />}
+            </button>
+          ))}
+        </div>
+
+        {/* User status bar */}
+        <div className="h-14 flex items-center gap-2 px-3 border-t border-white/[0.07]"
+          style={{ background: 'rgba(2,3,10,0.8)' }}>
+          <div className="relative">
+            <AvatarBubble name={myName} size={32} textSize="11px" />
+            <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-green-500 border-2 border-[#02030a]" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white truncate">{myName}</p>
+            <p className="text-[10px] text-green-400">Online</p>
+          </div>
+        </div>
       </div>
 
-      <Glass className="flex flex-col h-[600px]">
-        {/* Chat area */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          {messages.length === 0 ? (
-            <div className="flex items-center justify-center h-full text-slate-500">
-              <div className="text-center">
-                <MessageCircle size={32} className="mx-auto mb-3 opacity-40" />
-                <p className="text-sm">No messages yet. Start the conversation!</p>
-              </div>
+      {/* ── MAIN CHAT AREA ───────────────────────────────── */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Channel header */}
+        <div className="h-12 flex items-center gap-2.5 px-5 border-b border-white/[0.07] flex-shrink-0"
+          style={{ background: 'rgba(6,8,20,0.8)' }}>
+          <currentChannel.icon size={17} className="text-slate-500 flex-shrink-0" />
+          <span className="text-sm font-bold text-white">{currentChannel.label}</span>
+          {currentChannel.readonly && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full ml-1"
+              style={{ background: 'rgba(124,58,237,0.2)', color: '#c4b5fd' }}>read-only</span>
+          )}
+          <div className="ml-auto flex items-center gap-3">
+            <button onClick={() => setShowFriends(p => !p)}
+              className={`flex items-center gap-1.5 text-xs font-bold transition-colors ${showFriends ? 'text-purple-400' : 'text-slate-500 hover:text-slate-300'}`}>
+              <Users size={15} />
+              <span className="hidden sm:inline">Friends</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto py-4 space-y-0.5">
+          {displayMessages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-600">
+              <Hash size={36} className="opacity-30" />
+              <p className="text-sm">No messages yet. Be the first to say something!</p>
             </div>
           ) : (
-            messages.map(msg => (
-              <motion.div key={msg.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                className="flex items-start gap-3 group">
-                <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'linear-gradient(135deg,#7c3aed,#db2777)' }}>
-                  <span className="text-[10px] font-bold text-white">{msg.author[0].toUpperCase()}</span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-sm font-bold text-white">{msg.author}</span>
-                    <span className="text-xs text-slate-500">{msg.time}</span>
-                  </div>
-                  <p className="text-sm text-slate-300 leading-relaxed break-words">{msg.text}</p>
-                </div>
-                <motion.button initial={{ opacity: 0 }} whileHover={{ opacity: 1 }} onClick={() => deleteMsg(msg.id)}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 p-1 rounded hover:bg-red-500/20">
-                  <Trash2 size={14} className="text-red-400" />
-                </motion.button>
-              </motion.div>
+            displayMessages.map(msg => (
+              <ChatMessage
+                key={msg.id}
+                msg={msg}
+                isOwn={msg.author === myName}
+                onDelete={deleteMsg}
+                readonly={currentChannel.readonly}
+              />
             ))
           )}
           <div ref={endRef} />
         </div>
 
-        {/* Input area */}
-        <div className="border-t border-white/[0.08] p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <input
-              type="text" value={input} placeholder="Say something..."
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
-              disabled={isSending}
-              className="flex-1 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 outline-none disabled:opacity-50"
-              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}
-            />
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={handleSend} disabled={isSending || !input.trim()}
-              className="w-10 h-10 rounded-xl flex items-center justify-center disabled:opacity-40"
-              style={{ background: 'linear-gradient(135deg,#7c3aed,#db2777)' }}>
-              <Send size={16} className="text-white" />
-            </motion.button>
-          </div>
-          {messages.length > 0 && (
-            <motion.button whileHover={{ opacity: 0.8 }} onClick={clearAll}
-              className="w-full text-xs font-bold text-slate-500 hover:text-red-400 transition-colors py-1">
-              Clear Chat
-            </motion.button>
+        {/* Input */}
+        <div className="p-4 flex-shrink-0">
+          {channel === 'announcements' ? (
+            <div className="flex items-center gap-3 px-4 py-3 rounded-xl"
+              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
+              <Lock size={14} className="text-slate-600" />
+              <span className="text-sm text-slate-600">Announcements are read-only</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 px-4 py-3 rounded-xl"
+              style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <input
+                type="text" value={input}
+                placeholder={`Message #${currentChannel.label}...`}
+                onChange={e => setInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
+                className="flex-1 bg-transparent text-sm text-white placeholder-slate-600 outline-none"
+              />
+              <motion.button
+                whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}
+                onClick={handleSend} disabled={!input.trim()}
+                className="disabled:opacity-30 transition-opacity"
+                style={{ color: input.trim() ? '#a78bfa' : undefined }}
+              >
+                <Send size={17} />
+              </motion.button>
+            </div>
           )}
         </div>
-      </Glass>
+      </div>
+
+      {/* ── FRIENDS PANEL ────────────────────────────────── */}
+      <AnimatePresence>
+        {showFriends && (
+          <motion.div
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 220, opacity: 1, transition: { duration: 0.25 } }}
+            exit={{ width: 0, opacity: 0, transition: { duration: 0.2 } }}
+            className="flex-shrink-0 flex flex-col border-l border-white/[0.07] overflow-hidden"
+            style={{ background: 'rgba(4,5,15,0.6)' }}
+          >
+            {/* Friends header */}
+            <div className="h-12 flex items-center px-4 gap-2 border-b border-white/[0.07] flex-shrink-0"
+              style={{ background: 'rgba(4,5,15,0.8)' }}>
+              <Users size={14} className="text-purple-400" />
+              <span className="text-xs font-extrabold uppercase tracking-widest text-slate-300">Friends</span>
+              <span className="ml-auto text-[10px] text-slate-600 font-bold">{friends.length}</span>
+            </div>
+
+            {/* Tab toggle */}
+            <div className="flex p-2 gap-1 border-b border-white/[0.05]">
+              {[['list','List'], ['add','Add']].map(([id, label]) => (
+                <button key={id} onClick={() => setFriendTab(id)}
+                  className={`flex-1 py-1 text-[10px] font-extrabold uppercase tracking-wider rounded-lg transition-all ${
+                    friendTab === id ? 'bg-purple-600/40 text-purple-300' : 'text-slate-500 hover:text-slate-400'
+                  }`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {friendTab === 'add' ? (
+              <div className="p-3 space-y-2">
+                <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Add by alias</p>
+                <input
+                  type="text" value={friendInput}
+                  placeholder="Enter alias..."
+                  onChange={e => setFriendInput(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && addFriend()}
+                  className="w-full rounded-lg px-3 py-2 text-xs text-white placeholder-slate-600 outline-none"
+                  style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}
+                />
+                <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
+                  onClick={addFriend} disabled={!friendInput.trim()}
+                  className="w-full py-2 rounded-lg text-xs font-bold text-white flex items-center justify-center gap-1.5 disabled:opacity-40"
+                  style={{ background: 'linear-gradient(135deg,#7c3aed,#db2777)' }}>
+                  <UserPlus size={13} /> Send Request
+                </motion.button>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto py-2 px-2 space-y-1">
+                {friends.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-600">
+                    <Users size={24} className="opacity-30" />
+                    <p className="text-[11px] text-center">No friends yet.<br/>Switch to Add tab!</p>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-[9px] font-extrabold uppercase tracking-widest text-slate-600 px-2 mb-2">
+                      All — {friends.length}
+                    </p>
+                    {friends.map(f => (
+                      <div key={f.id}
+                        className="flex items-center gap-2 px-2 py-1.5 rounded-lg group hover:bg-white/[0.04] transition-colors">
+                        <div className="relative">
+                          <AvatarBubble name={f.name} size={28} textSize="10px" />
+                          <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-slate-600 border-2"
+                            style={{ borderColor: '#04050f' }} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-slate-300 truncate">{f.name}</p>
+                          <p className="text-[10px] text-slate-600">Offline</p>
+                        </div>
+                        <button onClick={() => removeFriend(f.id)}
+                          className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-red-500/20">
+                          <X size={11} className="text-red-400" />
+                        </button>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };
